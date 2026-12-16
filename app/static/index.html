@@ -350,7 +350,12 @@ document.addEventListener('click',async e=>{
   if(t.dataset.puz){await loadQueue();openPuzzle(+t.dataset.puz);return;}
   habitFilter=t.dataset.train??t.dataset.chip; render(); cur=null; await next();
 });
-$('#sync').addEventListener('click',async()=>{try{await api('/api/sync',{method:'POST'});}catch(e){$('#status').textContent='Offline · sync needs home Wi-Fi';return;}$('#status').textContent='Syncing…';setTimeout(load,4000);});
+$('#sync').addEventListener('click',async()=>{try{await api('/api/sync',{method:'POST'});}catch(e){$('#status').textContent='Offline · sync needs home Wi-Fi';return;}
+  // Keep checking until the server has fetched and analyzed everything new (up to 5 minutes).
+  $('#status').textContent='Syncing with Chess.com…';
+  for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,5000));await load();
+    if(S&&S.status.state==='idle'&&!S.status.pending)break;}
+});
 
 load().then(()=>offline?puzzlesOffline():next(false));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
