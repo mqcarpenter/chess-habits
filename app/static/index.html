@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habit points</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chess">
+<meta name="theme-color" content="#10191e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef0);--mute:light-dark(#5b6670,#93a3ad);--red:light-dark(#e3120b,#ff4a3d);--slate:light-dark(#2e6f8e,#6fb3d2);--panel:light-dark(#e3ecf0,#182730);--rule:light-dark(#cfd8dd,#2a3b45);--good:light-dark(#2e6f8e,#6fb3d2);--lt:light-dark(#e8dcc4,#c9b48f);--dk:light-dark(#a8875c,#7d6142)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.08;margin:0}
+h2{font-size:clamp(24px,4vw,32px)}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:0 14px}
+button:focus-visible,a:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+a{color:var(--slate)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.neg{color:var(--red)}.pos{color:var(--good)}
+.small{font-size:13px;color:var(--mute)}
+section{padding:28px 0;border-top:1px solid var(--rule)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding-top:0}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;padding:8px 14px;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.status{font-size:13px;color:var(--mute);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;padding:22px 0 28px;align-items:start}
+.hero h1{font-size:clamp(32px,5.2vw,52px);margin-bottom:12px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:18px}
+.fig{background:var(--bg);padding:12px 14px}
+.fig b{display:block;font:600 34px/1.1 "Source Serif 4",Georgia,serif}
+.fig span{font-size:13px;color:var(--mute)}
+.chart{background:var(--panel);padding:14px 14px 8px;border-radius:4px}
+.chart svg{width:100%;height:260px;display:block}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.chart svg{height:200px}}
+</style>
+<header class="wrap">
+  <div class="top">
+    <span class="tab" id="who">Habit points</span>
+    <div class="status"><span id="status">Loading…</span><button id="sync" type="button">Sync now</button></div>
+  </div>
+  <div class="hero">
+    <div>
+      <h1 id="headline">Reading your games…</h1>
+      <p id="sub" class="small" style="font-size:16px">Every game adds or removes points for each habit. Repeat a habit and it costs more.</p>
+      <div class="figs">
+        <div class="fig"><b id="f-total">–</b><span>Total points</span></div>
+        <div class="fig"><b id="f-week">–</b><span>Last 7 days</span></div>
+        <div class="fig"><b id="f-last">–</b><span>Last game</span></div>
+        <div class="fig"><b id="f-rating">–</b><span id="f-rating-l">Rapid rating</span></div>
+      </div>
+    </div>
+    <div class="chart">
+      <div class="small" id="chart-l">Running points, last 60 games</div>
+      <svg id="chart" role="img" aria-label="Running points over recent games"></svg>
+    </div>
+  </div>
+</header>
+
+<style>
+.habits{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px;margin-top:16px}
+.h{border-top:3px solid var(--ink);padding:12px 0 4px;display:flex;flex-direction:column;gap:6px}
+.h.bad{border-top-color:var(--red)}
+.h .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.h h3{font-size:20px}
+.h .pts{font:600 28px/1 "Source Serif 4",Georgia,serif}
+.dots{display:flex;gap:3px;flex-wrap:wrap}
+.dots i{width:11px;height:11px;border-radius:2px;background:var(--panel)}
+.dots i.x{background:var(--red)}
+.h p{margin:0;font-size:14px}
+.h button{align-self:flex-start;margin-top:4px}
+</style>
+<section class="wrap" id="habits-s">
+  <h2>Your habits</h2>
+  <p class="small">Squares show your last 20 games, newest on the right. Red means the habit showed up.</p>
+  <div class="habits" id="habits"></div>
+</section>
+
+<style>
+.trainer{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:28px;margin-top:16px;align-items:start}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1;width:100%;border:2px solid var(--ink);user-select:none;touch-action:manipulation}
+.sq{position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:min(9vw,52px);line-height:1;cursor:pointer;padding:0;border:0;border-radius:0;min-height:0}
+.sq.l{background:var(--lt)}.sq.d{background:var(--dk)}
+.sq.sel{box-shadow:inset 0 0 0 4px var(--slate)}
+.sq.tgt::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(46,111,142,.65)}
+.sq.ok{box-shadow:inset 0 0 0 4px #2e8e5a}.sq.no{box-shadow:inset 0 0 0 4px var(--red)}
+.pc{font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2",sans-serif}
+.pc.w{color:#fff;-webkit-text-stroke:1.4px #111;paint-order:stroke fill}
+.pc.b{color:#111}
+.coord{position:absolute;left:3px;bottom:1px;font-size:11px;color:rgba(0,0,0,.55);font-family:Inter,sans-serif}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.chips button{flex:none;min-height:38px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.side h3{font-size:24px;margin:10px 0 6px}
+#fb{min-height:52px;font-weight:500;margin:12px 0}
+.ctl{display:flex;gap:8px;flex-wrap:wrap}
+.ctl .main{background:var(--red);color:#fff;border-color:var(--red)}
+@media(max-width:760px){.trainer{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="wrap" id="train">
+  <h2>Fix it: puzzles from your own mistakes</h2>
+  <p class="small">Each puzzle is a position where you went wrong. Find a better move. Solve one without Reveal to win points back for that habit.</p>
+  <div class="chips" id="chips"></div>
+  <div class="trainer">
+    <div id="board" class="board" aria-label="Chess board"></div>
+    <div class="side">
+      <div class="small" id="p-meta">Pick a habit to start.</div>
+      <h3 id="p-title">No puzzle yet</h3>
+      <p id="p-tip" class="small" style="font-size:15px"></p>
+      <div id="fb" aria-live="polite"></div>
+      <div class="ctl">
+        <button type="button" id="b-reveal">Reveal</button>
+        <button type="button" class="main" id="b-next">Next puzzle</button>
+        <a id="p-link" href="#" target="_blank" rel="noopener" style="align-self:center">Open game</a>
+      </div>
+      <p class="small" id="p-left"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.games{margin-top:14px;display:flex;flex-direction:column}
+.g{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:12px;padding:12px 0;border-bottom:1px solid var(--rule);align-items:start}
+.res{font-weight:600;font-size:14px;padding:4px 0;text-align:center;border-radius:4px;background:var(--panel)}
+.res.win{background:var(--slate);color:#fff}.res.loss{background:var(--red);color:#fff}
+.g .d{font:600 22px/1 "Source Serif 4",Georgia,serif;text-align:right}
+.g ul{margin:6px 0 0;padding:0;list-style:none;font-size:14px}
+.g li{margin:2px 0}
+.g li button{min-height:32px;font-size:13px;padding:0 8px;margin-left:6px}
+</style>
+<section class="wrap" id="games-s">
+  <h2>Game by game</h2>
+  <p class="small">Points earned or lost in each game, and why.</p>
+  <div class="games" id="games"></div>
+</section>
+
+<style>
+footer{padding:28px 0 48px;border-top:1px solid var(--rule)}
+footer ul{padding-left:18px;margin:8px 0}
+footer li{margin:4px 0}
+</style>
+<footer class="wrap">
+  <h2 style="font-size:24px">How points work</h2>
+  <ul id="rules" class="small" style="font-size:15px"></ul>
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sgn=n=>(n>0?'+':'')+n;
+const cls=n=>n<0?'neg':n>0?'pos':'';
+const day=t=>new Date(t*1000).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+let S=null, habitFilter='', queue=[], cur=null, sel=null, flip=false, labels={};
+
+async function api(p,opt){const r=await fetch(p,opt);if(!r.ok)throw new Error(r.status);return r.json();}
+
+function drawChart(){
+  const svg=$('#chart'); if(!S)return;
+  const pts=S.points_series; const W=svg.clientWidth||600, H=svg.clientHeight||240, P=28;
+  if(pts.length<2){svg.innerHTML=`<text x="12" y="30" fill="currentColor" font-size="14">Points appear after your first analyzed games.</text>`;return;}
+  const ys=pts.map(p=>p[1]); let lo=Math.min(0,...ys), hi=Math.max(0,...ys); if(hi===lo)hi=lo+1;
+  const X=i=>P+i*(W-P-8)/(pts.length-1), Y=v=>8+(hi-v)*(H-P-8)/(hi-lo);
+  const d=pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+  const last=pts[pts.length-1][1];
+  svg.innerHTML=`<line x1="${P}" x2="${W-8}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 4"/>
+  <text x="0" y="${Y(0)+4}" font-size="12" fill="currentColor" opacity=".7">0</text>
+  ${hi!==0?`<text x="0" y="${Y(hi)+10}" font-size="12" fill="currentColor" opacity=".7">${hi}</text>`:''}
+  ${lo!==0?`<text x="0" y="${Y(lo)}" font-size="12" fill="currentColor" opacity=".7">${lo}</text>`:''}
+  <path d="${d}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="${X(pts.length-1)}" cy="${Y(last)}" r="5" fill="var(--red)"/>
+  <text x="${W-10}" y="${Math.max(16,Y(last)-10)}" text-anchor="end" font-size="14" font-weight="600" fill="currentColor">${last}</text>
+  <text x="${P}" y="${H-6}" font-size="12" fill="currentColor" opacity=".7">${day(pts[0][0])}</text>
+  <text x="${W-8}" y="${H-6}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${day(pts[pts.length-1][0])}</text>`;
+}
+const ro=new ResizeObserver(drawChart); ro.observe($('#chart'));
+
+function render(){
+  const s=S; labels={}; s.habits.forEach(h=>labels[h.key]=h.label);
+  $('#who').textContent='Habit points · '+s.user;
+  const st=s.status; const ls=st.last_sync?new Date(st.last_sync*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'never';
+  $('#status').title=st.error||'';$('#status').textContent=(st.error?(st.error.startsWith('Sync')?'Sync failed, retrying later':'Analysis error')+' · ':'')+(st.pending?`Analyzing: ${st.analyzed} done, ${st.pending} to go`:`${st.analyzed} games analyzed`)+` · synced ${ls}`;
+  if(s.worst&&s.worst.cost30<0){$('#headline').textContent=`${s.worst.label} cost you ${-s.worst.cost30} points in 30 days`;
+    $('#sub').textContent='That is your most expensive habit right now. Train it below.';}
+  else if(s.games_scored){$('#headline').textContent='No habit cost you points in 30 days';}
+  for(const [id,v] of [['#f-total',s.total],['#f-week',s.week],['#f-last',s.last]]){const e=$(id);e.textContent=sgn(v);e.className=cls(v);}
+  const tc=(s.games[0]&&s.games[0].time_class)||'rapid';  // rating for whatever you played last
+  $('#f-rating').textContent=s.ratings[tc]??'–';
+  $('#f-rating-l').textContent=tc[0].toUpperCase()+tc.slice(1)+' rating';
+  drawChart();
+
+  $('#habits').innerHTML=s.habits.map(h=>{
+    const trend=h.prev10==null?'':h.last10<h.prev10?` (down from ${h.prev10})`:h.last10>h.prev10?` (up from ${h.prev10})`:' (same as before)';
+    const streak=h.hit_streak>1?`<span class="neg">${h.hit_streak} games in a row</span>`:
+      (h.kind==='defense'&&h.clean_streak>=3?`<span class="pos">Clean for ${h.clean_streak} games</span>`:'');
+    return `<div class="h ${h.cost30<0?'bad':''}">
+      <div class="row"><h3>${esc(h.label)}</h3><span class="pts ${cls(h.points)}">${sgn(h.points)}</span></div>
+      <div class="dots">${h.recent.map(x=>`<i class="${x?'x':''}"></i>`).join('')}</div>
+      <p>In ${h.last10} of your last 10 games${trend}. ${streak}</p>
+      <p class="small">${esc(h.tip)}</p>
+      ${h.open?`<button type="button" data-train="${esc(h.key)}">Train this (${h.open})</button>`:''}
+    </div>`}).join('');
+
+  $('#chips').innerHTML=[['','All habits'],...s.habits.filter(h=>h.key!=='time_trouble').map(h=>[h.key,h.label])]
+    .map(([k,l])=>`<button type="button" data-chip="${esc(k)}" aria-pressed="${k===habitFilter}">${esc(l)}</button>`).join('');
+
+  $('#games').innerHTML=s.games.map(g=>{
+    const res=g.result==='win'?'Win':g.result==='loss'?'Loss':'Draw';
+    const why=g.lines.map(l=>`<span class="${cls(l.pts)}">${sgn(l.pts)}</span> ${esc(l.why)}`).join(' · ');
+    const ms=g.mistakes.filter(m=>m.habit!=='time_trouble').map(m=>`<li>Move ${m.move_no}: ${esc(m.played)}. ${esc(m.note)}${m.solved?' <span class="pos">Fixed</span>':`<button type="button" data-puz="${m.id}">Fix it</button>`}</li>`).join('');
+    return `<div class="g"><div class="res ${g.result}">${res}</div>
+      <div><b>vs ${esc(g.opp_name)}</b> <span class="small">(${esc(g.opp_rating)}) · ${esc(g.time_class)} · ${day(g.end_time)} · <a href="${esc(g.url)}" target="_blank" rel="noopener">game</a></span>
+      <div class="small" style="margin-top:4px">${why||'No points changed'}</div><ul>${ms}</ul></div>
+      <div class="d ${cls(g.delta)}">${sgn(g.delta)}</div></div>`}).join('')||'<p class="small">No analyzed games yet. The first ones appear within a few minutes.</p>';
+
+  const r=s.rules;
+  $('#rules').innerHTML=[
+    `A mistake costs ${r.penalty.mistake} points. A blunder costs ${r.penalty.blunder}.`,
+    `Repeat habits cost more. Each time the same habit showed up in your last 5 games adds 0.5x, up to 3x.`,
+    `Each clean game on a defensive habit earns ${r.clean} point, plus 1 more for every 3 clean games in a row (up to +4).`,
+    `Break a bad run (2 or more hits in your last 5 games) with a clean game: +${r.breakout}.`,
+    `Take a chance (punish their mistake, find a mate, convert a won endgame): +${r.good}.`,
+    `Solve a puzzle from your own mistake without Reveal: +${r.redeem} back to that habit.`,
+  ].map(x=>`<li>${x}</li>`).join('');
+}
+
+/* Offline: the last good summary is kept on the phone and shown when the server is out of reach. */
+const SAVED='chess-summary-v1';
+let offline=false;
+async function load(){
+  try{
+    S=await api('/api/summary'); offline=false; render();
+    try{localStorage.setItem(SAVED,JSON.stringify({at:Date.now(),s:S}));}catch(e){}
+  }catch(e){
+    offline=true;
+    let saved=null; try{saved=JSON.parse(localStorage.getItem(SAVED)||'null');}catch(_){}
+    if(saved&&saved.s){
+      if(!S){S=saved.s;render();}
+      const when=new Date(saved.at).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'});
+      $('#status').textContent=`Offline · showing stats saved ${when}`;
+    }else $('#status').textContent='Cannot reach the server. Open this once on home Wi-Fi to save your stats.';
+  }
+}
+function puzzlesOffline(){
+  cur=null; drawBoard();
+  $('#p-title').textContent='Puzzles need home Wi-Fi';
+  $('#fb').textContent='Stockfish checks your moves on the server. Your stats above still work offline.';
+}
+
+/* ---------- trainer ---------- */
+const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+function parseFen(f){const rows=f.split(' ')[0].split('/');const b={};rows.forEach((r,ri)=>{let c=0;for(const ch of r){if(/\d/.test(ch))c+=+ch;else{b['abcdefgh'[c]+(8-ri)]=ch;c++;}}});return b;}
+function drawBoard(marks={}){
+  const el=$('#board'); if(!cur){el.innerHTML='';return;}
+  const b=parseFen(cur.fen); let h='';
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const file='abcdefgh'[flip?7-c:c], rank=flip?r+1:8-r, sq=file+rank, p=b[sq];
+    const light=('abcdefgh'.indexOf(file)+rank)%2===0;
+    const isT=sel&&cur.legal.some(m=>m.startsWith(sel)&&m.slice(2,4)===sq);
+    h+=`<button type="button" class="sq ${light?'l':'d'} ${sel===sq?'sel':''} ${isT?'tgt':''} ${marks[sq]||''}" data-sq="${sq}" aria-label="${sq}${p?' '+p:''}">`+
+      (p?`<span class="pc ${p===p.toUpperCase()?'w':'b'}">${GLYPH[p.toLowerCase()]}︎</span>`:'')+
+      ((flip?c===7:c===0)?`<span class="coord">${rank}</span>`:'')+`</button>`;
+  }
+  el.innerHTML=h;
+}
+async function loadQueue(){queue=await api('/api/puzzles'+(habitFilter?'?habit='+encodeURIComponent(habitFilter):''));}
+async function openPuzzle(id,scroll=true){
+  cur=await api('/api/puzzle/'+id); sel=null; flip=cur.turn==='black'; drawBoard();
+  $('#p-meta').textContent=`vs ${cur.opp} · ${day(cur.end_time)} · move ${cur.move_no} · you are ${cur.turn}`;
+  $('#p-title').textContent=cur.label+(cur.solved?' (solved)':'');
+  $('#p-tip').textContent=cur.tip; $('#fb').textContent=cur.in_check?'You are in check. Find the best move.':'Find a better move than the one you played.';
+  $('#p-link').href=cur.url; $('#b-reveal').disabled=false;
+  const open=queue.filter(q=>!q.solved).length; $('#p-left').textContent=`${open} open puzzles${habitFilter?' for '+labels[habitFilter]:''}.`;
+  if(scroll)document.getElementById('train').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function next(scroll=true){
+  try{await loadQueue();}catch(e){puzzlesOffline();return;} const open=queue.filter(q=>!q.solved&&(!cur||q.id!==cur.id));
+  const pick=open[0]||queue.find(q=>!cur||q.id!==cur.id);
+  if(pick)openPuzzle(pick.id,scroll); else{cur=null;drawBoard();$('#p-title').textContent='No puzzles here yet';$('#fb').textContent='';}
+}
+async function tryMove(uci){
+  $('#fb').textContent='Checking…';
+  const r=await api(`/api/puzzle/${cur.id}/try`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uci})});
+  const to=uci.slice(2,4); sel=null; drawBoard({[to]:r.ok?'ok':'no'});
+  if(r.ok){$('#fb').innerHTML=`<span class="pos">${esc(r.msg)}</span> In the game you played ${esc(r.played)}. ${esc(r.note)}.`+(r.earned?` <b class="pos">+${r.earned} points</b>`:'');load();}
+  else $('#fb').innerHTML=`<span class="neg">${esc(r.msg)}</span>`;
+  sel=null;
+}
+$('#board').addEventListener('click',e=>{
+  const b=e.target.closest('[data-sq]'); if(!b||!cur)return; const sq=b.dataset.sq;
+  if(sel){const mv=cur.legal.find(m=>m.startsWith(sel)&&m.slice(2,4)===sq&&(m.length===4||m[4]==='q'));
+    if(mv){tryMove(mv);return;}}
+  sel=cur.legal.some(m=>m.startsWith(sq))?sq:null; drawBoard();
+});
+$('#b-reveal').addEventListener('click',async()=>{if(!cur)return;const r=await api(`/api/puzzle/${cur.id}/reveal`,{method:'POST'});
+  const m={[r.best_uci.slice(0,2)]:'sel',[r.best_uci.slice(2,4)]:'ok'}; drawBoard(m);
+  $('#fb').innerHTML=`Best was <b>${esc(r.best)}</b>. You played ${esc(r.played)}. ${esc(r.note)}. No points for revealed puzzles.`;});
+$('#b-next').addEventListener('click',next);
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-train],[data-chip],[data-puz]'); if(!t)return;
+  if(t.dataset.puz){await loadQueue();openPuzzle(+t.dataset.puz);return;}
+  habitFilter=t.dataset.train??t.dataset.chip; render(); cur=null; await next();
+});
+$('#sync').addEventListener('click',async()=>{try{await api('/api/sync',{method:'POST'});}catch(e){$('#status').textContent='Offline · sync needs home Wi-Fi';return;}$('#status').textContent='Syncing…';setTimeout(load,4000);});
+
+load().then(()=>offline?puzzlesOffline():next(false));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+setInterval(load,60000);
+}
+</script>
+</body>
+</html>

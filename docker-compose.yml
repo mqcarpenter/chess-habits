@@ -1,0 +1,35 @@
+# Chess habits: Chess.com games scored by Stockfish. LAN only, like the other apps.
+# Joins the platform's `edge` network; the platform Caddy fronts it at https://$CHESS_HOST (chess.local).
+# No host ports: Caddy is the only way in.
+name: chess-habits
+
+services:
+  chess-habits:
+    build: .
+    container_name: chess-habits
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    environment:
+      CHESS_USER: cherrypoptart
+      TIME_CLASSES: rapid,blitz,daily,bullet   # which games count
+      BACKFILL_DAYS: "90"               # history to analyze on first run
+      POLL_MINUTES: "30"                # how often to check for new games
+      ENGINE_MS: "150"                  # Stockfish time per position. Raise for accuracy, lower for speed
+      ENGINE_THREADS: "2"               # half the Wyse's 4 cores, so the other apps stay responsive
+      ENGINE_HASH_MB: "64"
+    mem_limit: 512m
+    cpus: 2
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8077/api/summary', timeout=10)"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+networks:
+  edge:
+    external: true

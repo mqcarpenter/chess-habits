@@ -1,0 +1,10 @@
+# Chess habits dashboard. LAN only, like the other apps.
+# Needs CHESS_HOST=chess.local in platform/.env and the CHESS_HOST pass-through in docker-compose.yml.
+{$CHESS_HOST} {
+	encode zstd gzip
+	reverse_proxy chess-habits:8077
+}
+
+http://{$CHESS_HOST} {
+	import ca_root_and_redirect
+}
