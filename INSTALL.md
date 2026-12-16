@@ -67,10 +67,16 @@ The first build installs Stockfish from Debian and takes a few minutes.
 
 ## Updating
 
-On the Mac I commit and push to GitHub. Then, on the server:
+diagonalley has no GitHub key, so updates go from the Mac with rsync. Run this on the Mac:
 
 ```sh
-cd ~/chess-habits && git pull && docker compose up -d --build
+rsync -a --exclude data --exclude .venv --exclude .git "$HOME/Claude/Projects/chess me baby/chess-habits/" lippizaner:~/chess-habits/
+```
+
+Then on the server:
+
+```sh
+cd ~/chess-habits && docker compose up -d --build
 ```
 
 Scoring rules are recalculated from the whole history on every page load, so a change to `app/scoring.py`
