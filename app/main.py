@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import analyze, db, fetch, scoring
+from . import analyze, db, explain, fetch, scoring
 from .config import CFG
 
 app = FastAPI(title="Chess habit dashboard")
@@ -59,7 +59,7 @@ def solved_ids():
     seen_reveal, out = set(), {}
     for r in rows:
         mid = r["moment_id"]
-        if r["uci"] == "reveal":
+        if r["uci"] in ("reveal", "hint"):   # a hint or a reveal means no points for that puzzle
             seen_reveal.add(mid)
         elif r["solved"] and mid not in out and mid not in seen_reveal:
             out[mid] = r["ts"]
@@ -210,6 +210,11 @@ def _moment(mid):
     return rows[0]
 
 
+def _help_used(mid):
+    rows = db.q("SELECT uci FROM attempts WHERE moment_id=? AND uci IN ('hint','reveal')", (mid,))
+    return {"hints": sum(r["uci"] == "hint" for r in rows), "revealed": any(r["uci"] == "reveal" for r in rows)}
+
+
 @app.get("/api/puzzle/{mid}")
 def puzzle(mid: int):
     m = _moment(mid)
@@ -221,7 +226,52 @@ def puzzle(mid: int):
         "tip": spec.get("tip"), "move_no": m["move_no"], "opp": m["opp_name"], "url": m["url"],
         "end_time": m["end_time"], "solved": m["id"] in solved_ids(),
         "in_check": board.is_check(),
+        # What happened in the game, so the puzzle starts from your mistake.
+        "played_san": m["played_san"], "played_uci": m["played_uci"], "severity": m["severity"],
+        "win_before": round(m["win_before"]) if m["win_before"] is not None else None,
+        "win_after": round(m["win_after"]) if m["win_after"] is not None else None,
+        **_help_used(mid),
     }
+
+
+_what_cache = {}
+
+
+@app.get("/api/puzzle/{mid}/what")
+def what_happened(mid: int):
+    """The position after your game move and the opponent's best answer to it."""
+    if mid not in _what_cache:
+        m = _moment(mid)
+        _what_cache[mid] = explain.after_played(m["fen_before"], m["played_uci"])
+    return _what_cache[mid]
+
+
+class Hint(BaseModel):
+    level: int = 1
+
+
+@app.post("/api/puzzle/{mid}/hint")
+def hint(mid: int, body: Hint):
+    """Level 1: which piece to move. Level 2: where it goes. Either one ends the chance of points."""
+    m = _moment(mid)
+    db.x("INSERT INTO attempts(moment_id,ts,uci,solved) VALUES(?,?,?,0)", (mid, int(time.time()), "hint"))
+    board = chess.Board(m["fen_before"])
+    frm = m["best_uci"][:2]
+    piece = board.piece_at(chess.parse_square(frm))
+    out = {"level": 1, "from": frm, "piece": chess.piece_name(piece.piece_type) if piece else "piece"}
+    if body.level >= 2:
+        out.update(level=2, to=m["best_uci"][2:4])
+    return out
+
+
+def _solution(m):
+    board = chess.Board(m["fen_before"])
+    best = chess.Move.from_uci(m["best_uci"])
+    return {"best": m["best_san"], "best_uci": m["best_uci"], "why": explain.describe(board, best, owner="their"),
+            "best_win": explain.win_after_move(m["fen_before"], m["best_uci"]),
+            "played": m["played_san"], "played_uci": m["played_uci"], "note": m["note"],
+            "win_before": round(m["win_before"]) if m["win_before"] is not None else None,
+            "win_after": round(m["win_after"]) if m["win_after"] is not None else None}
 
 
 class Try(BaseModel):
@@ -235,15 +285,22 @@ def try_move(mid: int, body: Try):
     ok, msg = analyze.check_move(m["fen_before"], body.uci, m["best_uci"])
     db.x("INSERT INTO attempts(moment_id,ts,uci,solved) VALUES(?,?,?,?)", (mid, int(time.time()), body.uci, int(ok)))
     earned = scoring.REDEEM if ok and first and mid in solved_ids() else 0
-    return {"ok": ok, "msg": msg, "earned": earned,
-            "best": m["best_san"] if ok else None, "played": m["played_san"] if ok else None, "note": m["note"] if ok else None}
+    out = {"ok": ok, "msg": msg, "earned": earned, **_help_used(mid)}
+    if ok:
+        out.update(_solution(m))
+        if body.uci != m["best_uci"]:  # their own good move: describe it too
+            board = chess.Board(m["fen_before"])
+            mv = chess.Move.from_uci(body.uci)
+            out.update(yours=board.san(mv), yours_why=explain.describe(board, mv, owner="their"),
+                       yours_win=explain.win_after_move(m["fen_before"], body.uci))
+    return out
 
 
 @app.post("/api/puzzle/{mid}/reveal")
 def reveal(mid: int):
     m = _moment(mid)
     db.x("INSERT INTO attempts(moment_id,ts,uci,solved) VALUES(?,?,?,0)", (mid, int(time.time()), "reveal"))
-    return {"best": m["best_san"], "best_uci": m["best_uci"], "played": m["played_san"], "note": m["note"]}
+    return _solution(m)
 
 
 STATIC = __file__.rsplit("/", 1)[0] + "/static"

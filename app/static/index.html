@@ -100,7 +100,22 @@ header{padding-top:0}
 .pc{font-family:"DejaVu Sans","Segoe UI Symbol","Noto Sans Symbols 2",sans-serif}
 .pc.w{color:#fff;-webkit-text-stroke:1.4px #111;paint-order:stroke fill}
 .pc.b{color:#111}
-.coord{position:absolute;left:3px;bottom:1px;font-size:11px;color:rgba(0,0,0,.55);font-family:Inter,sans-serif}
+.coord{position:absolute;font:600 11px/1 Inter,sans-serif;pointer-events:none}
+.coord.r{left:3px;top:3px}.coord.f{right:3px;bottom:2px}
+.sq.l .coord{color:var(--dk)}.sq.d .coord{color:var(--lt)}
+.bwrap{position:relative}
+#arrows{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);pointer-events:none}
+.sq.hint{box-shadow:inset 0 0 0 4px #e0a526}
+.sq.view{cursor:default}
+#p-story{font-size:16px;margin:0 0 8px}
+.cmp{display:grid;gap:10px;margin:4px 0 14px}
+.cmp:empty{display:none}
+.cmp .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;border-top:1px solid var(--rule);padding-top:8px}
+.cmp .row b{font-family:"Source Serif 4",Georgia,serif;font-size:20px}
+.cmp .row .w{font-weight:600}
+.cmp .row p{grid-column:1/-1;margin:0;font-size:14px;color:var(--mute)}
+.cmp .bar{grid-column:1/-1;height:6px;background:var(--panel);border-radius:3px;overflow:hidden}
+.cmp .bar i{display:block;height:100%}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .chips button{flex:none;min-height:38px;font-size:14px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -108,25 +123,31 @@ header{padding-top:0}
 #fb{min-height:52px;font-weight:500;margin:12px 0}
 .ctl{display:flex;gap:8px;flex-wrap:wrap}
 .ctl .main{background:var(--red);color:#fff;border-color:var(--red)}
+button:disabled{opacity:.4;cursor:default}
 @media(max-width:760px){.trainer{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="wrap" id="train">
   <h2>Fix it: puzzles from your own mistakes</h2>
-  <p class="small">Each puzzle is a position where you went wrong. Find a better move. Solve one without Reveal to win points back for that habit.</p>
+  <p class="small">Each puzzle is the position from one of your games, just before a mistake. The red arrow is the move you played. Find a better one.</p>
   <div class="chips" id="chips"></div>
   <div class="trainer">
-    <div id="board" class="board" aria-label="Chess board"></div>
+    <div class="bwrap"><div id="board" class="board" aria-label="Chess board"></div><svg id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg></div>
     <div class="side">
       <div class="small" id="p-meta">Pick a habit to start.</div>
       <h3 id="p-title">No puzzle yet</h3>
-      <p id="p-tip" class="small" style="font-size:15px"></p>
+      <p id="p-story"></p>
+      <div class="ctl"><button type="button" id="b-what" hidden>What happened next?</button></div>
+      <p id="p-what" class="small" style="font-size:15px"></p>
+      <p id="p-ask" class="small" style="font-size:15px"></p>
       <div id="fb" aria-live="polite"></div>
+      <div id="p-cmp" class="cmp"></div>
       <div class="ctl">
-        <button type="button" id="b-reveal">Reveal</button>
+        <button type="button" id="b-hint">Hint</button>
+        <button type="button" id="b-reveal">Show answer</button>
         <button type="button" class="main" id="b-next">Next puzzle</button>
-        <a id="p-link" href="#" target="_blank" rel="noopener" style="align-self:center">Open game</a>
       </div>
-      <p class="small" id="p-left"></p>
+      <p class="small">Solve it with no hints for +3 points. Any hint or the answer means no points for this one.</p>
+      <p class="small"><a id="p-link" href="#" target="_blank" rel="noopener">Open this game on Chess.com</a> · <span id="p-left"></span></p>
     </div>
   </div>
 </section>
@@ -265,7 +286,7 @@ function render(){
     `Each clean game on a defensive habit earns ${r.clean} point, plus 1 more for every 3 clean games in a row (up to +4).`,
     `Break a bad run (2 or more hits in your last 5 games) with a clean game: +${r.breakout}.`,
     `Take a chance (punish their mistake, find a mate, convert a won endgame): +${r.good}.`,
-    `Solve a puzzle from your own mistake without Reveal: +${r.redeem} back to that habit.`,
+    `Solve a puzzle from your own mistake with no hints and without Show answer: +${r.redeem} back to that habit.`,
     `Accuracy: +1 for each point above your average over your last ${r.acc_window} games, up to +${r.acc_cap}.`,
     `Strong moves (best or nearly best, after move 8, while the game is still open): +1 each, up to +${r.strong_cap} a game.`,
     `Opening edge: no mistakes through move 12 and level or better: +${r.opening_ok}, clearly better: +${r.opening_good}.`,
@@ -299,26 +320,65 @@ function puzzlesOffline(){
 /* ---------- trainer ---------- */
 const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 function parseFen(f){const rows=f.split(' ')[0].split('/');const b={};rows.forEach((r,ri)=>{let c=0;for(const ch of r){if(/\d/.test(ch))c+=+ch;else{b['abcdefgh'[c]+(8-ri)]=ch;c++;}}});return b;}
-function drawBoard(marks={}){
-  const el=$('#board'); if(!cur){el.innerHTML='';return;}
-  const b=parseFen(cur.fen); let h='';
+let view='puzzle', what=null, marks={}, arrows=[], hintLevel=0, done=false;
+const sqXY=sq=>{const f='abcdefgh'.indexOf(sq[0]),r=+sq[1];const c=flip?7-f:f,row=flip?r-1:8-r;return [c*100+50,row*100+50];};
+function drawArrows(){
+  const svg=$('#arrows');
+  svg.innerHTML=arrows.map((a,i)=>{const [x1,y1]=sqXY(a.from),[x2,y2]=sqXY(a.to);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1;
+    const ex=x2-dx/L*28,ey=y2-dy/L*28;
+    return `<defs><marker id="ah${i}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0L10,5L0,10z" fill="${a.color}"/></marker></defs>
+      <line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${a.color}" stroke-width="16" stroke-linecap="round" opacity=".8" ${a.dash?'stroke-dasharray="26 22"':''} marker-end="url(#ah${i})"/>`;}).join('');
+}
+function drawBoard(){
+  const el=$('#board'); if(!cur){el.innerHTML='';$('#arrows').innerHTML='';return;}
+  const fen=view==='what'&&what?what.fen:cur.fen;
+  const b=parseFen(fen); let h='';
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
     const file='abcdefgh'[flip?7-c:c], rank=flip?r+1:8-r, sq=file+rank, p=b[sq];
     const light=('abcdefgh'.indexOf(file)+rank)%2===0;
-    const isT=sel&&cur.legal.some(m=>m.startsWith(sel)&&m.slice(2,4)===sq);
-    h+=`<button type="button" class="sq ${light?'l':'d'} ${sel===sq?'sel':''} ${isT?'tgt':''} ${marks[sq]||''}" data-sq="${sq}" aria-label="${sq}${p?' '+p:''}">`+
+    const live=view==='puzzle'&&!done;
+    const isT=live&&sel&&cur.legal.some(m=>m.startsWith(sel)&&m.slice(2,4)===sq);
+    h+=`<button type="button" class="sq ${light?'l':'d'} ${live?'':'view'} ${live&&sel===sq?'sel':''} ${isT?'tgt':''} ${marks[sq]||''}" data-sq="${sq}" aria-label="${sq}${p?' '+p:''}">`+
       (p?`<span class="pc ${p===p.toUpperCase()?'w':'b'}">${GLYPH[p.toLowerCase()]}︎</span>`:'')+
-      ((flip?c===7:c===0)?`<span class="coord">${rank}</span>`:'')+`</button>`;
+      (c===0?`<span class="coord r">${rank}</span>`:'')+(r===7?`<span class="coord f">${file}</span>`:'')+`</button>`;
   }
-  el.innerHTML=h;
+  el.innerHTML=h; drawArrows();
+}
+const RED='#e3120b', BLUE='#2e6f8e', AMBER='#e0a526';
+const chance=w=>w>=70?'winning':w>=55?'a bit better':w>45?'about even':w>=30?'a bit worse':'losing';
+function puzzleArrows(){arrows=cur.played_uci?[{from:cur.played_uci.slice(0,2),to:cur.played_uci.slice(2,4),color:RED}]:[];}
+function cmpRow(title,move,win,from,why,color){
+  const w=win==null?'':`${from!=null?from+'% → ':''}${win}%`;
+  return `<div class="row"><span>${title} <b>${esc(move)}</b></span><span class="w">${w}</span>
+    ${win==null?'':`<div class="bar"><i style="width:${win}%;background:${color}"></i></div>`}${why?`<p>${esc(why)}</p>`:''}</div>`;
+}
+function showSolution(r){
+  done=true; view='puzzle'; marks={};
+  arrows=[{from:r.played_uci.slice(0,2),to:r.played_uci.slice(2,4),color:RED},{from:r.best_uci.slice(0,2),to:r.best_uci.slice(2,4),color:BLUE}];
+  if(r.yours&&r.yours_uci)arrows.push({from:r.yours_uci.slice(0,2),to:r.yours_uci.slice(2,4),color:BLUE,dash:true});
+  $('#p-cmp').innerHTML=cmpRow('In the game you played',r.played,r.win_after,r.win_before,r.note,RED)+
+    (r.yours?cmpRow('You found',r.yours,r.yours_win,null,r.yours_why,BLUE):'')+
+    cmpRow(r.yours?'Engine’s choice':'Better was',r.best,r.best_win,null,r.why,BLUE);
+  $('#b-hint').disabled=true;$('#b-reveal').disabled=true;$('#b-what').hidden=true;$('#p-what').textContent='';
+  drawBoard();
 }
 async function loadQueue(){queue=await api('/api/puzzles'+(habitFilter?'?habit='+encodeURIComponent(habitFilter):''));}
 async function openPuzzle(id,scroll=true){
-  cur=await api('/api/puzzle/'+id); sel=null; flip=cur.turn==='black'; drawBoard();
+  cur=await api('/api/puzzle/'+id); sel=null; flip=cur.turn==='black'; view='puzzle'; what=null; marks={}; done=false;
+  hintLevel=Math.min(cur.hints||0,2); puzzleArrows(); drawBoard();
   $('#p-meta').textContent=`vs ${cur.opp} · ${day(cur.end_time)} · move ${cur.move_no} · you are ${cur.turn}`;
   $('#p-title').textContent=cur.label+(cur.solved?' (solved)':'');
-  $('#p-tip').textContent=cur.tip; $('#fb').textContent=cur.in_check?'You are in check. Find the best move.':'Find a better move than the one you played.';
-  $('#p-link').href=cur.url; $('#b-reveal').disabled=false;
+  const wb=cur.win_before, wa=cur.win_after;
+  $('#p-story').innerHTML=(cur.in_check?'You were in check. ':'')+
+    (wb!=null?`You were ${chance(wb)} here (${wb}% chance to win). `:'')+
+    `In the game you played <b class="neg">${esc(cur.played_san)}</b> (red arrow)`+
+    (wa!=null?`, and your chances fell to <b class="neg">${wa}%</b>.`:'.')+` <b>Find a better move.</b>`;
+  $('#p-ask').innerHTML=`<b>Ask yourself:</b> ${esc(cur.tip)}`;
+  $('#b-what').hidden=false;$('#b-what').textContent='What happened next?';$('#p-what').textContent='';
+  $('#fb').textContent='';$('#p-cmp').innerHTML='';
+  $('#b-hint').disabled=hintLevel>=2;$('#b-hint').textContent=hintLevel?'Another hint':'Hint';$('#b-reveal').disabled=false;
+  if(cur.revealed||cur.hints)$('#fb').innerHTML='<span class="small">You used help on this one before, so it earns no points.</span>';
+  $('#p-link').href=cur.url;
   const open=queue.filter(q=>!q.solved).length; $('#p-left').textContent=`${open} open puzzles${habitFilter?' for '+labels[habitFilter]:''}.`;
   if(scroll)document.getElementById('train').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -330,20 +390,46 @@ async function next(scroll=true){
 async function tryMove(uci){
   $('#fb').textContent='Checking…';
   const r=await api(`/api/puzzle/${cur.id}/try`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uci})});
-  const to=uci.slice(2,4); sel=null; drawBoard({[to]:r.ok?'ok':'no'});
-  if(r.ok){$('#fb').innerHTML=`<span class="pos">${esc(r.msg)}</span> In the game you played ${esc(r.played)}. ${esc(r.note)}.`+(r.earned?` <b class="pos">+${r.earned} points</b>`:'');load();}
-  else $('#fb').innerHTML=`<span class="neg">${esc(r.msg)}</span>`;
   sel=null;
+  if(r.ok){
+    if(r.yours)r.yours_uci=uci;
+    $('#fb').innerHTML=`<span class="pos">${esc(r.msg)}</span>`+(r.earned?` <b class="pos">+${r.earned} points</b>`:'');
+    showSolution(r); load();
+  }else{
+    marks={[uci.slice(2,4)]:'no'}; drawBoard(); marks={};
+    $('#fb').innerHTML=`<span class="neg">${esc(r.msg)}</span> Try another move, or use a hint.`;
+  }
 }
 $('#board').addEventListener('click',e=>{
-  const b=e.target.closest('[data-sq]'); if(!b||!cur)return; const sq=b.dataset.sq;
+  const b=e.target.closest('[data-sq]'); if(!b||!cur||view!=='puzzle'||done)return; const sq=b.dataset.sq;
   if(sel){const mv=cur.legal.find(m=>m.startsWith(sel)&&m.slice(2,4)===sq&&(m.length===4||m[4]==='q'));
     if(mv){tryMove(mv);return;}}
   sel=cur.legal.some(m=>m.startsWith(sq))?sq:null; drawBoard();
 });
-$('#b-reveal').addEventListener('click',async()=>{if(!cur)return;const r=await api(`/api/puzzle/${cur.id}/reveal`,{method:'POST'});
-  const m={[r.best_uci.slice(0,2)]:'sel',[r.best_uci.slice(2,4)]:'ok'}; drawBoard(m);
-  $('#fb').innerHTML=`Best was <b>${esc(r.best)}</b>. You played ${esc(r.played)}. ${esc(r.note)}. No points for revealed puzzles.`;});
+$('#b-reveal').addEventListener('click',async()=>{if(!cur)return;
+  const r=await api(`/api/puzzle/${cur.id}/reveal`,{method:'POST'});
+  $('#fb').innerHTML='<span class="small">Answer shown, so no points for this one. It stays in your list to try again later.</span>';
+  showSolution(r);});
+$('#b-hint').addEventListener('click',async()=>{if(!cur||done)return;
+  hintLevel=Math.min(hintLevel+1,2);
+  const r=await api(`/api/puzzle/${cur.id}/hint`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level:hintLevel})});
+  view='puzzle'; puzzleArrows(); marks={[r.from]:'hint'};
+  if(r.level>=2){marks[r.to]='hint';arrows.push({from:r.from,to:r.to,color:AMBER,dash:true});}
+  drawBoard();
+  $('#fb').innerHTML=r.level>=2?`Move the ${esc(r.piece)} on ${esc(r.from)} to ${esc(r.to)}. Can you see why it works?`
+    :`Hint: the move is with your ${esc(r.piece)} on ${esc(r.from)} (yellow square).`;
+  $('#b-hint').textContent='Another hint'; $('#b-hint').disabled=hintLevel>=2;
+});
+$('#b-what').addEventListener('click',async()=>{if(!cur)return;
+  if(view==='what'){view='puzzle';puzzleArrows();drawBoard();$('#b-what').textContent='What happened next?';$('#p-what').textContent='';return;}
+  $('#p-what').textContent='Asking Stockfish…';
+  try{what=what||await api(`/api/puzzle/${cur.id}/what`);}catch(e){$('#p-what').textContent='Could not reach the server.';return;}
+  view='what'; marks={};
+  arrows=[{from:cur.played_uci.slice(0,2),to:cur.played_uci.slice(2,4),color:RED}].concat(what.reply_uci?[{from:what.reply_uci.slice(0,2),to:what.reply_uci.slice(2,4),color:AMBER}]:[]);
+  drawBoard();
+  $('#p-what').textContent=`After your ${cur.played_san}: ${what.text||''}`+(what.win_after!=null?` Your chances: ${what.win_after}%.`:'')+' Red is your move, yellow is their reply.';
+  $('#b-what').textContent='Back to the puzzle';
+});
 $('#b-next').addEventListener('click',next);
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-train],[data-chip],[data-puz]'); if(!t)return;
