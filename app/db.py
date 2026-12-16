@@ -51,6 +51,15 @@ CREATE TABLE IF NOT EXISTS attempts (
   uci TEXT,
   solved INTEGER
 );
+-- Per-game good-play numbers from the same Stockfish pass (win chances are 0-100, from your side).
+CREATE TABLE IF NOT EXISTS game_stats (
+  game_uuid TEXT PRIMARY KEY,
+  my_moves INTEGER,
+  accuracy REAL,       -- Lichess-style accuracy, 0-100
+  strong_moves INTEGER,
+  opening_win REAL,    -- your winning chances after move 12 (NULL if the game ended sooner)
+  low_win REAL         -- your lowest winning chances in the game
+);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 

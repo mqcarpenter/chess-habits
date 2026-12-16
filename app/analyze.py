@@ -95,6 +95,25 @@ def en_prise(board, sq, owner):
     return low < VALUES[piece.piece_type]
 
 
+def move_accuracy(drop):
+    """Lichess's per-move accuracy from the drop in winning chances (0-100)."""
+    return max(0.0, min(100.0, 103.1668 * math.exp(-0.04354 * max(0.0, drop)) - 3.1669))
+
+
+def game_accuracy(accs):
+    """Average of the plain mean and the harmonic mean, so one blunder pulls the score down (Lichess-style)."""
+    if not accs:
+        return None
+    mean = sum(accs) / len(accs)
+    harm = len(accs) / sum(1 / max(a, 1.0) for a in accs)
+    return round((mean + harm) / 2, 1)
+
+
+OPENING_END = 12     # the opening is judged after your 12th move
+STRONG_DROP = 2.0    # a strong move loses under 2% winning chance
+BOOK_MOVES = 8       # moves 1-8 are mostly memorized theory, so they don't count as strong moves
+
+
 def base_seconds(tc):
     try:
         if "/" in tc:
@@ -133,7 +152,7 @@ def classify(before_board, move, after_board, me, ev_b, ev_a, opp_drop, move_no)
 def analyze_game(g):
     game = chess.pgn.read_game(io.StringIO(g["pgn"]))
     if game is None:
-        return []
+        return [], dict(game_uuid=g["uuid"])
     me = chess.WHITE if g["my_color"] == "white" else chess.BLACK
     sign = 1 if me == chess.WHITE else -1
     nodes = list(game.mainline())
@@ -151,6 +170,7 @@ def analyze_game(g):
 
     reached_winning_endgame = False
     found_mate = False
+    accs, strong, opening_win, low = [], 0, None, 100.0
     for i, n in enumerate(nodes):
         b, a = boards[i], boards[i + 1]
         if b.turn != me:
@@ -162,6 +182,15 @@ def analyze_game(g):
         drop = wb - wa
         opp_drop = drops[i - 1] if i > 0 else 0.0
         ph = phase(b, move_no)
+        accs.append(move_accuracy(drop))
+        low = min(low, wa)
+        if move_no == OPENING_END:
+            opening_win = wa
+        # Strong move: best or nearly best, in a position that was still in play, with a real choice to make.
+        if (move_no > BOOK_MOVES and drop < STRONG_DROP and 3 < wb < 97
+                and b.legal_moves.count() > 1 and not (i > 0 and b.is_capture(move) and nodes[i - 1].move
+                                                       and move.to_square == nodes[i - 1].move.to_square)):
+            strong += 1
         if ph == "endgame" and wb >= 80:
             reached_winning_endgame = True
         best = evals[i].best
@@ -193,14 +222,22 @@ def analyze_game(g):
                         played_uci=None, played_san=None, best_uci=None, best_san=None, win_before=None,
                         win_after=None, wdrop=None, clock=None, phase="endgame", kind="good",
                         habit="endgame_slip", severity="", note="Converted a winning endgame"))
-    return out
+    stats = dict(game_uuid=g["uuid"], my_moves=len(accs), accuracy=game_accuracy(accs), strong_moves=strong,
+                 opening_win=None if opening_win is None else round(opening_win, 1), low_win=round(low, 1))
+    return out, stats
 
 
 COLS = ["game_uuid", "kind", "habit", "severity", "ply", "move_no", "fen_before", "played_uci", "played_san",
         "best_uci", "best_san", "win_before", "win_after", "wdrop", "clock", "phase", "note"]
 
 
-def save(g, moments):
+STAT_COLS = ["game_uuid", "my_moves", "accuracy", "strong_moves", "opening_win", "low_win"]
+
+
+def save(g, result):
+    moments, stats = result
+    db.x("INSERT OR REPLACE INTO game_stats(%s) VALUES(%s)" % (",".join(STAT_COLS), ",".join("?" * len(STAT_COLS))),
+         tuple(stats.get(c) for c in STAT_COLS))
     db.x("DELETE FROM moments WHERE game_uuid=?", (g["uuid"],))
     db.many("INSERT INTO moments(%s) VALUES(%s)" % (",".join(COLS), ",".join("?" * len(COLS))),
             [tuple(m.get(c) for c in COLS) for m in moments])

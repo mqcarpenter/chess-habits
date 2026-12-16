@@ -146,6 +146,19 @@ header{padding-top:0}
 </section>
 
 <style>
+.scroll{overflow-x:auto}
+#open-s table{min-width:560px;width:100%;border-collapse:collapse;font-size:15px}
+#open-s th,#open-s td{text-align:left;padding:8px 8px 8px 0;border-bottom:1px solid var(--rule)}
+#open-s th{font-size:13px;color:var(--mute);font-weight:500}
+#open-s td.n,#open-s th.n{text-align:right}
+</style>
+<section class="wrap" id="open-s">
+  <h2>Your openings</h2>
+  <p class="small">Openings you've played 3 or more times, best results first. "After move 12" is your winning chance coming out of the opening.</p>
+  <div class="scroll"><table><thead><tr><th>Opening</th><th>As</th><th class="n">Record</th><th class="n">Score</th><th class="n">Accuracy</th><th class="n">After move 12</th></tr></thead><tbody id="openings"></tbody></table></div>
+</section>
+
+<style>
 footer{padding:28px 0 48px;border-top:1px solid var(--rule)}
 footer ul{padding-left:18px;margin:8px 0}
 footer li{margin:4px 0}
@@ -220,9 +233,13 @@ function render(){
     const why=g.lines.map(l=>`<span class="${cls(l.pts)}">${sgn(l.pts)}</span> ${esc(l.why)}`).join(' · ');
     const ms=g.mistakes.filter(m=>m.habit!=='time_trouble').map(m=>`<li>Move ${m.move_no}: ${esc(m.played)}. ${esc(m.note)}${m.solved?' <span class="pos">Fixed</span>':`<button type="button" data-puz="${m.id}">Fix it</button>`}</li>`).join('');
     return `<div class="g"><div class="res ${g.result}">${res}</div>
-      <div><b>vs ${esc(g.opp_name)}</b> <span class="small">(${esc(g.opp_rating)}) · ${esc(g.time_class)} · ${day(g.end_time)} · <a href="${esc(g.url)}" target="_blank" rel="noopener">game</a></span>
+      <div><b>vs ${esc(g.opp_name)}</b> <span class="small">(${esc(g.opp_rating)}) · ${esc(g.time_class)} · ${day(g.end_time)} · ${g.accuracy!=null?`accuracy ${Math.round(g.accuracy)} · `:''}<a href="${esc(g.url)}" target="_blank" rel="noopener">game</a></span>
       <div class="small" style="margin-top:4px">${why||'No points changed'}</div><ul>${ms}</ul></div>
       <div class="d ${cls(g.delta)}">${sgn(g.delta)}</div></div>`}).join('')||'<p class="small">No analyzed games yet. The first ones appear within a few minutes.</p>';
+
+  $('#openings').innerHTML=(s.openings||[]).map(o=>`<tr><td>${esc(o.name)}</td><td>${esc(o.color)}</td><td class="n">${o.w}-${o.d}-${o.l}</td>
+    <td class="n ${o.score>=55?'pos':o.score<45?'neg':''}">${o.score}%</td><td class="n">${o.accuracy??'–'}</td><td class="n">${o.after12!=null?o.after12+'%':'–'}</td></tr>`).join('')
+    ||'<tr><td colspan="6" class="small">No opening played 3 times yet.</td></tr>';
 
   const r=s.rules;
   $('#rules').innerHTML=[
@@ -232,6 +249,10 @@ function render(){
     `Break a bad run (2 or more hits in your last 5 games) with a clean game: +${r.breakout}.`,
     `Take a chance (punish their mistake, find a mate, convert a won endgame): +${r.good}.`,
     `Solve a puzzle from your own mistake without Reveal: +${r.redeem} back to that habit.`,
+    `Accuracy: +1 for each point above your average over your last ${r.acc_window} games, up to +${r.acc_cap}.`,
+    `Strong moves (best or nearly best, after move 8, while the game is still open): +1 each, up to +${r.strong_cap} a game.`,
+    `Opening edge: no mistakes through move 12 and level or better: +${r.opening_ok}, clearly better: +${r.opening_good}.`,
+    `Comeback: draw or win after your chances fell under 20%: +${r.comeback}.`,
   ].map(x=>`<li>${x}</li>`).join('');
 }
 

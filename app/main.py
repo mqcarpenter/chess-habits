@@ -111,6 +111,7 @@ def summary():
     for g in reversed(ledger[-30:]):
         games.append({k: g[k] for k in ("uuid", "url", "end_time", "time_class", "my_color", "my_rating", "opp_name",
                                          "opp_rating", "result", "result_detail", "opening", "delta", "lines")}
+                     | {"accuracy": (g["stats"] or {}).get("accuracy")}
                      | {"mistakes": [{"id": m["id"], "habit": m["habit"], "move_no": m["move_no"],
                                       "played": m["played_san"], "note": m["note"], "severity": m["severity"],
                                       "solved": m["id"] in solved}
@@ -120,6 +121,7 @@ def summary():
     ratings = {tc: db.meta_get("rating_" + tc) or (series[tc][-1][1] if series[tc] else None)
                for tc in ("rapid", "blitz", "daily", "bullet")}
     return {
+        "openings": openings(ledger),
         "user": CFG.username,
         "total": total,
         "week": sum(g["delta"] for g in week),
@@ -134,8 +136,32 @@ def summary():
         "status": {"state": STATUS["state"], "error": STATUS["error"], "analyzed": c.get(1, 0),
                    "pending": c.get(0, 0), "failed": c.get(-1, 0), "last_sync": db.meta_get("last_sync")},
         "rules": {"penalty": scoring.PENALTY, "good": scoring.GOOD, "clean": scoring.CLEAN,
-                  "redeem": scoring.REDEEM, "breakout": scoring.BREAKOUT},
+                  "redeem": scoring.REDEEM, "breakout": scoring.BREAKOUT,
+                  "acc_cap": scoring.ACC_CAP, "acc_window": scoring.ACC_WINDOW, "strong_cap": scoring.STRONG_CAP,
+                  "opening_ok": scoring.OPENING_OK, "opening_good": scoring.OPENING_GOOD, "comeback": scoring.COMEBACK},
     }
+
+
+def openings(ledger, min_games=3):
+    """Your record and play in each opening you've played at least 3 times, by colour."""
+    by = defaultdict(list)
+    for g in ledger:
+        if g["opening"]:
+            by[(g["opening"], g["my_color"])].append(g)
+    out = []
+    for (name, color), gs in by.items():
+        if len(gs) < min_games:
+            continue
+        st = [g["stats"] for g in gs if g["stats"] and g["stats"].get("accuracy") is not None]
+        ow = [s["opening_win"] for s in st if s.get("opening_win") is not None]
+        w = sum(g["result"] == "win" for g in gs)
+        d = sum(g["result"] == "draw" for g in gs)
+        out.append({"name": name, "color": color, "games": len(gs), "w": w, "d": d, "l": len(gs) - w - d,
+                    "score": round(100 * (w + d / 2) / len(gs)),
+                    "accuracy": round(sum(s["accuracy"] for s in st) / len(st)) if st else None,
+                    "after12": round(sum(ow) / len(ow)) if ow else None})
+    out.sort(key=lambda o: (-o["score"], -o["games"]))
+    return out
 
 
 @app.post("/api/sync")
