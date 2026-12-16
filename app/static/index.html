@@ -53,16 +53,16 @@ header{padding-top:0}
   <div class="hero">
     <div>
       <h1 id="headline">Reading your games…</h1>
-      <p id="sub" class="small" style="font-size:16px">Every game adds or removes points for each habit. Repeat a habit and it costs more.</p>
+      <p id="sub" style="font-size:17px;margin:0">Each game earns or loses points: mistakes cost, good play earns. What matters is whether your games are getting better.</p>
       <div class="figs">
-        <div class="fig"><b id="f-total">–</b><span>Total points</span></div>
-        <div class="fig"><b id="f-week">–</b><span>Last 7 days</span></div>
+        <div class="fig"><b id="f-week">–</b><span id="f-week-l">This week</span></div>
+        <div class="fig"><b id="f-pweek">–</b><span id="f-pweek-l">Last week</span></div>
         <div class="fig"><b id="f-last">–</b><span>Last game</span></div>
         <div class="fig"><b id="f-rating">–</b><span id="f-rating-l">Rapid rating</span></div>
       </div>
     </div>
     <div class="chart">
-      <div class="small" id="chart-l">Running points, last 60 games</div>
+      <div class="small" id="chart-l">Points per game, last 40 games. Each bar is one game. The line is your 10-game average: when it rises, you're improving.</div>
       <svg id="chart" role="img" aria-label="Running points over recent games"></svg>
     </div>
   </div>
@@ -74,7 +74,9 @@ header{padding-top:0}
 .h.bad{border-top-color:var(--red)}
 .h .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .h h3{font-size:20px}
-.h .pts{font:600 28px/1 "Source Serif 4",Georgia,serif}
+.h .big{font:600 24px/1.1 "Source Serif 4",Georgia,serif;margin:0}
+.badge{font-size:13px;font-weight:600;padding:3px 8px;border-radius:4px;background:var(--panel);white-space:nowrap}
+.badge.up{background:var(--slate);color:var(--bg)}.badge.down{background:var(--red);color:#fff}
 .dots{display:flex;gap:3px;flex-wrap:wrap}
 .dots i{width:11px;height:11px;border-radius:2px;background:var(--panel)}
 .dots i.x{background:var(--red)}
@@ -83,7 +85,7 @@ header{padding-top:0}
 </style>
 <section class="wrap" id="habits-s">
   <h2>Your habits</h2>
-  <p class="small">Squares show your last 20 games, newest on the right. Red means the habit showed up.</p>
+  <p class="small">How often each habit showed up in your last 10 games, compared with the 10 before. Squares are your last 20 games, newest on the right; red means it happened.</p>
   <div class="habits" id="habits"></div>
 </section>
 
@@ -181,21 +183,22 @@ async function api(p,opt){const r=await fetch(p,opt);if(!r.ok)throw new Error(r.
 
 function drawChart(){
   const svg=$('#chart'); if(!S)return;
-  const pts=S.points_series; const W=svg.clientWidth||600, H=svg.clientHeight||240, P=28;
+  const pts=S.game_series; const W=svg.clientWidth||600, H=svg.clientHeight||240, P=34, B=20;
   if(pts.length<2){svg.innerHTML=`<text x="12" y="30" fill="currentColor" font-size="14">Points appear after your first analyzed games.</text>`;return;}
   const ys=pts.map(p=>p[1]); let lo=Math.min(0,...ys), hi=Math.max(0,...ys); if(hi===lo)hi=lo+1;
-  const X=i=>P+i*(W-P-8)/(pts.length-1), Y=v=>8+(hi-v)*(H-P-8)/(hi-lo);
-  const d=pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
-  const last=pts[pts.length-1][1];
-  svg.innerHTML=`<line x1="${P}" x2="${W-8}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 4"/>
-  <text x="0" y="${Y(0)+4}" font-size="12" fill="currentColor" opacity=".7">0</text>
-  ${hi!==0?`<text x="0" y="${Y(hi)+10}" font-size="12" fill="currentColor" opacity=".7">${hi}</text>`:''}
-  ${lo!==0?`<text x="0" y="${Y(lo)}" font-size="12" fill="currentColor" opacity=".7">${lo}</text>`:''}
-  <path d="${d}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>
-  <circle cx="${X(pts.length-1)}" cy="${Y(last)}" r="5" fill="var(--red)"/>
-  <text x="${W-10}" y="${Math.max(16,Y(last)-10)}" text-anchor="end" font-size="14" font-weight="600" fill="currentColor">${last}</text>
-  <text x="${P}" y="${H-6}" font-size="12" fill="currentColor" opacity=".7">${day(pts[0][0])}</text>
-  <text x="${W-8}" y="${H-6}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${day(pts[pts.length-1][0])}</text>`;
+  const n=pts.length, bw=(W-P-8)/n, X=i=>P+i*bw, Y=v=>8+(hi-v)*(H-B-8)/(hi-lo);
+  const bars=pts.map((p,i)=>{const y0=Y(0),y1=Y(p[1]);return `<rect x="${(X(i)+bw*.15).toFixed(1)}" width="${Math.max(1,bw*.7).toFixed(1)}" y="${Math.min(y0,y1).toFixed(1)}" height="${Math.max(1,Math.abs(y1-y0)).toFixed(1)}" fill="${p[1]<0?'var(--red)':'var(--slate)'}" opacity=".55"/>`;}).join('');
+  const avg=pts.map((p,i)=>{const w=pts.slice(Math.max(0,i-9),i+1);return w.reduce((a,q)=>a+q[1],0)/w.length;});
+  const line=avg.map((v,i)=>(i?'L':'M')+(X(i)+bw/2).toFixed(1)+','+Y(v).toFixed(1)).join('');
+  const lastAvg=Math.round(avg[n-1]);
+  svg.innerHTML=`<line x1="${P}" x2="${W-8}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" stroke-opacity=".45"/>
+  <text x="${P-6}" y="${Y(0)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">0</text>
+  ${Y(hi)<Y(0)-16?`<text x="${P-6}" y="${Y(hi)+10}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">+${hi}</text>`:''}
+  ${Y(lo)>Y(0)+16?`<text x="${P-6}" y="${Y(lo)}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${lo}</text>`:''}
+  ${bars}<path d="${line}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="${W-10}" y="${Math.max(16,Y(avg[n-1])-10)}" text-anchor="end" font-size="14" font-weight="600" fill="currentColor">avg ${sgn(lastAvg)}</text>
+  <text x="${P}" y="${H-4}" font-size="12" fill="currentColor" opacity=".7">${day(pts[0][0])}</text>
+  <text x="${W-8}" y="${H-4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${day(pts[n-1][0])}</text>`;
 }
 const ro=new ResizeObserver(drawChart); ro.observe($('#chart'));
 
@@ -204,23 +207,37 @@ function render(){
   $('#who').textContent='Habit points · '+s.user;
   const st=s.status; const ls=st.last_sync?new Date(st.last_sync*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'never';
   $('#status').title=st.error||'';$('#status').textContent=(st.error?(st.error.startsWith('Sync')?'Sync failed, retrying later':'Analysis error')+' · ':'')+(st.pending?`Analyzing: ${st.analyzed} done, ${st.pending} to go`:`${st.analyzed} games analyzed`)+` · synced ${ls}`;
-  if(s.worst&&s.worst.cost30<0){$('#headline').textContent=`${s.worst.label} cost you ${-s.worst.cost30} points in 30 days`;
-    $('#sub').textContent='That is your most expensive habit right now. Train it below.';}
-  else if(s.games_scored){$('#headline').textContent='No habit cost you points in 30 days';}
-  for(const [id,v] of [['#f-total',s.total],['#f-week',s.week],['#f-last',s.last]]){const e=$(id);e.textContent=sgn(v);e.className=cls(v);}
+  // Am I improving? Average points per game, last 10 games against the 10 before.
+  const f=s.form||{}, worst=s.habits.filter(h=>h.last10).sort((a,b)=>b.last10-a.last10)[0];
+  if(f.last10!=null&&f.prev10!=null){
+    const d=f.last10-f.prev10;
+    $('#headline').textContent=d>=3?"You're improving":d<=-3?"You're slipping":'Holding steady';
+    $('#sub').textContent=`Your last 10 games averaged ${sgn(f.last10)} points a game, ${d>=3?'up from':d<=-3?'down from':'about the same as'} ${sgn(f.prev10)} in the 10 before.`+
+      (worst?` Biggest problem right now: ${worst.label.toLowerCase()}, in ${worst.last10} of your last 10 games.`:'');
+  }else if(s.games_scored){$('#headline').textContent='Getting to know your games';
+    $('#sub').textContent=`After 20 analyzed games this shows whether you're improving. ${s.games_scored} so far.`;}
+  const games=n=>`${n} game${n===1?'':'s'}`;
+  for(const [id,v] of [['#f-week',s.week],['#f-pweek',s.prev_week],['#f-last',s.last]]){const e=$(id);e.textContent=sgn(v);e.className=cls(v);}
+  const per=(v,n)=>n?`, ${sgn(Math.round(v/n))} a game`:'';
+  $('#f-week-l').textContent=`This week: ${games(s.week_games)}${per(s.week,s.week_games)}`;
+  $('#f-pweek-l').textContent=`Last week: ${games(s.prev_week_games)}${per(s.prev_week,s.prev_week_games)}`;
   const tc=(s.games[0]&&s.games[0].time_class)||'rapid';  // rating for whatever you played last
   $('#f-rating').textContent=s.ratings[tc]??'–';
   $('#f-rating-l').textContent=tc[0].toUpperCase()+tc.slice(1)+' rating';
   drawChart();
 
-  $('#habits').innerHTML=s.habits.map(h=>{
-    const trend=h.prev10==null?'':h.last10<h.prev10?` (down from ${h.prev10})`:h.last10>h.prev10?` (up from ${h.prev10})`:' (same as before)';
-    const streak=h.hit_streak>1?`<span class="neg">${h.hit_streak} games in a row</span>`:
-      (h.kind==='defense'&&h.clean_streak>=3?`<span class="pos">Clean for ${h.clean_streak} games</span>`:'');
-    return `<div class="h ${h.cost30<0?'bad':''}">
-      <div class="row"><h3>${esc(h.label)}</h3><span class="pts ${cls(h.points)}">${sgn(h.points)}</span></div>
+  const order=s.habits.slice().sort((a,b)=>b.last10-a.last10||(b.prev10??0)-(a.prev10??0));
+  $('#habits').innerHTML=order.map(h=>{
+    const p=h.prev10, n=h.last10;
+    const [badge,bc]=p==null?['New','']:n<p?['Improving','up']:n>p?['Getting worse','down']:n===0?['Clean','up']:['No change',''];
+    const vs=p==null?'':n<p?`Down from ${p} in the 10 games before.`:n>p?`Up from ${p} in the 10 games before.`:`Same as the 10 games before.`;
+    const streak=h.hit_streak>1?` <span class="neg">${h.hit_streak} games in a row now.</span>`:
+      (h.kind==='defense'&&h.clean_streak>=3?` <span class="pos">Clean for ${h.clean_streak} games.</span>`:'');
+    return `<div class="h ${n>=3?'bad':''}">
+      <div class="row"><h3>${esc(h.label)}</h3><span class="badge ${bc}">${badge}</span></div>
+      <p class="big">${n===0?'Not in your last 10 games':`${n} of your last 10 games`}</p>
+      <p>${vs}${streak}</p>
       <div class="dots">${h.recent.map(x=>`<i class="${x?'x':''}"></i>`).join('')}</div>
-      <p>In ${h.last10} of your last 10 games${trend}. ${streak}</p>
       <p class="small">${esc(h.tip)}</p>
       ${h.open?`<button type="button" data-train="${esc(h.key)}">Train this (${h.open})</button>`:''}
     </div>`}).join('');

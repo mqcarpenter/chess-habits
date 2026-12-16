@@ -82,6 +82,10 @@ def summary():
     prev10 = ledger[-20:-10]
     month = [g for g in ledger if g["end_time"] >= now - 30 * 86400]
     week = [g for g in ledger if g["end_time"] >= now - 7 * 86400]
+    prev_week = [g for g in ledger if now - 14 * 86400 <= g["end_time"] < now - 7 * 86400]
+
+    def avg(gs):
+        return round(sum(g["delta"] for g in gs) / len(gs)) if gs else None
 
     def hits(games, h):
         return sum(1 for g in games if any(m["habit"] == h and m["kind"] == "mistake" for m in g["moments"]))
@@ -125,6 +129,12 @@ def summary():
         "user": CFG.username,
         "total": total,
         "week": sum(g["delta"] for g in week),
+        "week_games": len(week),
+        "prev_week": sum(g["delta"] for g in prev_week),
+        "prev_week_games": len(prev_week),
+        # Am I improving? Average points per game, last 10 vs the 10 before.
+        "form": {"last10": avg(last10), "prev10": avg(prev10) if len(prev10) == 10 else None},
+        "game_series": [[g["end_time"], g["delta"]] for g in ledger][-40:],
         "last": ledger[-1]["delta"] if ledger else 0,
         "games_scored": len(ledger),
         "points_series": [[g["end_time"], g["running"]] for g in ledger][-60:],
