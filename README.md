@@ -42,6 +42,7 @@ All points are calculated again from your full history each time. You can change
 | Variable | Default | Notes |
 |---|---|---|
 | `CHESS_USER` | cherrypoptart | Chess.com username |
+| `LICHESS_USER` | chanklachucker | Lichess username, scored the same way (classical counts as rapid, correspondence as daily). Empty turns it off. Ratings shown are Chess.com only |
 | `TIME_CLASSES` | rapid,blitz,daily,bullet | Remove `blitz` or `bullet` to score only slower games |
 | `BACKFILL_DAYS` | 90 | History to analyze on first run |
 | `POLL_MINUTES` | 30 | How often to check for new games |

@@ -12,6 +12,7 @@ services:
       - ./data:/data
     environment:
       CHESS_USER: cherrypoptart
+      LICHESS_USER: chanklachucker      # empty to turn Lichess off
       TIME_CLASSES: rapid,blitz,daily,bullet   # which games count
       BACKFILL_DAYS: "90"               # history to analyze on first run
       POLL_MINUTES: "30"                # how often to check for new games

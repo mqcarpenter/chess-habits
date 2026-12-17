@@ -115,18 +115,22 @@ def summary():
     for g in reversed(ledger[-30:]):
         games.append({k: g[k] for k in ("uuid", "url", "end_time", "time_class", "my_color", "my_rating", "opp_name",
                                          "opp_rating", "result", "result_detail", "opening", "delta", "lines")}
-                     | {"accuracy": (g["stats"] or {}).get("accuracy")}
+                     | {"accuracy": (g["stats"] or {}).get("accuracy"),
+                        "site": "lichess" if fetch.is_lichess(g["url"]) else "chesscom"}
                      | {"mistakes": [{"id": m["id"], "habit": m["habit"], "move_no": m["move_no"],
                                       "played": m["played_san"], "note": m["note"], "severity": m["severity"],
                                       "solved": m["id"] in solved}
                                      for m in g["moments"] if m["kind"] == "mistake"]})
-    series = {tc: [[g["end_time"], g["my_rating"]] for g in ledger if g["time_class"] == tc][-60:]
+    # Ratings are Chess.com's: Lichess uses a different scale, so its games stay out of the rating chart.
+    series = {tc: [[g["end_time"], g["my_rating"]] for g in ledger
+                   if g["time_class"] == tc and not fetch.is_lichess(g["url"])][-60:]
               for tc in ("rapid", "blitz", "daily", "bullet")}
     ratings = {tc: db.meta_get("rating_" + tc) or (series[tc][-1][1] if series[tc] else None)
                for tc in ("rapid", "blitz", "daily", "bullet")}
     return {
         "openings": openings(ledger),
         "user": CFG.username,
+        "lichess_user": CFG.lichess_user,
         "total": total,
         "week": sum(g["delta"] for g in week),
         "week_games": len(week),

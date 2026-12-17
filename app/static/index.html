@@ -24,6 +24,7 @@ a{color:var(--slate)}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .neg{color:var(--red)}.pos{color:var(--good)}
 .small{font-size:13px;color:var(--mute)}
+.site-li{font-weight:600;color:var(--ink)}
 section{padding:28px 0;border-top:1px solid var(--rule)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -225,7 +226,7 @@ const ro=new ResizeObserver(drawChart); ro.observe($('#chart'));
 
 function render(){
   const s=S; labels={}; s.habits.forEach(h=>labels[h.key]=h.label);
-  $('#who').textContent='Habit points · '+s.user;
+  $('#who').textContent='Habit points · '+s.user+(s.lichess_user?' + '+s.lichess_user+' (Lichess)':'');
   const st=s.status; const ls=st.last_sync?new Date(st.last_sync*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'never';
   $('#status').title=st.error||'';$('#status').textContent=(st.error?(st.error.startsWith('Sync')?'Sync failed, retrying later':'Analysis error')+' · ':'')+(st.pending?`Analyzing: ${st.analyzed} done, ${st.pending} to go`:`${st.analyzed} games analyzed`)+` · synced ${ls}`;
   // Am I improving? Average points per game, last 10 games against the 10 before.
@@ -271,7 +272,7 @@ function render(){
     const why=g.lines.map(l=>`<span class="${cls(l.pts)}">${sgn(l.pts)}</span> ${esc(l.why)}`).join(' · ');
     const ms=g.mistakes.filter(m=>m.habit!=='time_trouble').map(m=>`<li>Move ${m.move_no}: ${esc(m.played)}. ${esc(m.note)}${m.solved?' <span class="pos">Fixed</span>':`<button type="button" data-puz="${m.id}">Fix it</button>`}</li>`).join('');
     return `<div class="g"><div class="res ${g.result}">${res}</div>
-      <div><b>vs ${esc(g.opp_name)}</b> <span class="small">(${esc(g.opp_rating)}) · ${esc(g.time_class)} · ${day(g.end_time)} · ${g.accuracy!=null?`accuracy ${Math.round(g.accuracy)} · `:''}<a href="${esc(g.url)}" target="_blank" rel="noopener">game</a></span>
+      <div><b>vs ${esc(g.opp_name)}</b> <span class="small">${g.opp_rating!=null?`(${esc(g.opp_rating)}) · `:''}${g.site==='lichess'?'<span class="site-li">Lichess</span> · ':''}${esc(g.time_class)} · ${day(g.end_time)} · ${g.accuracy!=null?`accuracy ${Math.round(g.accuracy)} · `:''}<a href="${esc(g.url)}" target="_blank" rel="noopener">game</a></span>
       <div class="small" style="margin-top:4px">${why||'No points changed'}</div><ul>${ms}</ul></div>
       <div class="d ${cls(g.delta)}">${sgn(g.delta)}</div></div>`}).join('')||'<p class="small">No analyzed games yet. The first ones appear within a few minutes.</p>';
 
